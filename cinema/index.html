@@ -18,7 +18,7 @@ button:focus-visible,main:focus-visible{outline:1px solid currentColor;outline-o
 main{position:fixed;inset:0;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline-offset:-2px!important}
 canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #north,#greeting,#hint{position:absolute;left:50%;transform:translate(-50%,-50%);white-space:nowrap}
-#north{width:54px;height:54px;border-radius:50%;touch-action:none}
+#north{width:68px;height:68px;border-radius:50%;touch-action:none}
 #greeting{line-height:1;font-weight:400;font-synthesis:none;padding:8px 5px;text-shadow:0 2px 12px #050d16}
 #hint{font:italic 13px var(--serif);letter-spacing:.14em;color:#cadbe4;pointer-events:none;transition:opacity .65s}
 dialog{padding:0;max-width:none;max-height:none;background:none;border:0;color:inherit;overflow:auto;overscroll-behavior:contain;width:100%;height:100%;scrollbar-width:none}
@@ -219,7 +219,6 @@ function lettering(){
  const where=H*.838;
  title.style.top=where+'px';
  hint.style.top=(H*.926-Math.max(0,16-H*.03))+'px';
- north.style.top=origin+'px';
 }
 const field=Float32Array.from({length:65536},random(C.seed+2));
 function noise(x,y=0){
@@ -245,11 +244,15 @@ function wash(ctx,x,y,w,h,color,power){
  ctx.fillStyle=g;ctx.globalAlpha=clamp(power);ctx.fillRect(-1,-1,2,2);ctx.restore();
 }
 let scene={},openSky=0,follow=0,pan=0,stem=1,ambient=0;
+let entryTilt=0,entryGlow=0;
+const canOpenSky=()=>normal()||mode==='COMET';
+const cometGlow=()=>smooth(2.2,5.87,elapsedScene)*(1-homeward());
 const story=()=>mode==='FINALE'||mode==='ENDING';
 function framing(){
  const f=C.frame,t=elapsedScene,thin=W/H<.64;
  openSky=story()?smooth(4.22,E.open,t):0;
- follow=mode==='COMET'?smooth(0,2.96,t)*(1-homeward())*(reduced.matches ? .32:1):0;
+ follow=mode==='COMET'?smooth(0,2.96,t)*(1-homeward())*(reduced.matches ? .32:1)
+       :mode==='FINALE'?entryTilt*(1-smooth(1.85,6.2,t)):0;
  horizon=H*(lerp(cardMode ? .55:thin?f.mobileHorizon:f.horizon,cardMode ? .507:.548,openSky)+.153*follow);
  baseY=horizon+H*(cardMode ? .057:.048)*(1-.65*openSky);
  S=Math.min(H*(cardMode ? .492:f.height)/1110,W*f.width/800)*(1-.207*follow-.57*openSky);
@@ -363,8 +366,8 @@ function landscape(){
  const dip=story() ? .32*smooth(.1,2,elapsedScene):0;
  c.fillStyle='rgba(2,7,21,'+(.09+dip+u*.27)+')';c.fillRect(0,0,W,H);
  heavens(c);if(story())stardrops(c);moonride(c);
- if(mode==='COMET'&&scene.galaxy){
-  const v=smooth(2.2,5.87,elapsedScene)*(1-homeward());
+ const v=mode==='COMET'?cometGlow():mode==='FINALE'?entryGlow*(1-smooth(0,4,elapsedScene)):0;
+ if(v>0&&scene.galaxy){
   c.save();c.globalAlpha=v*.48;c.drawImage(scene.galaxy,-W*.185,-horizon*.19,W*1.28,horizon*1.25);
   c.restore();
  }
@@ -845,6 +848,8 @@ function burn(b){
 }
 function star(boost){
  const f=C.star,[x,y]=project(0,0,0),r=boost*f.r*S*(1+.035*sin(time*1.81));
+ // Anchor the button to the painted frame, including the comet's camera motion.
+ if(!cardMode&&canOpenSky())north.style.top=Math.round(y)+'px';
  ink.save();ink.translate(x,y);ink.rotate(f.angle);
  const g=ink.createRadialGradient(0,0,0,0,0,r*1.23);
  g.addColorStop(0,'#FFEFDEEB');g.addColorStop(.066,'#FFDAB991');g.addColorStop(.22,'#FFAD913D');
@@ -1558,9 +1563,10 @@ function embellish(){
   ink.save();
   ink.globalAlpha=(1-.58*follow)*(story()?1-smooth(4.26,5.64,t):1);
   const echo=pattern&&mode==='COMET'?Math.exp(-((echoAge()-E.chase-E.fall)**2)*4.5):0;
-  const guide=normal()&&pattern ? .22*(1+sin(ambient*2.64)):0;
+  const guide=canOpenSky()&&pattern ? .22*(1+sin(ambient*2.64)):0;
   ink.globalAlpha=clamp(ink.globalAlpha+.48*echo);
-  star(1+guide+1.24*echo+.37*hover+(story() ? .71*smooth(0,2,t):0));ink.restore();
+  const pulse=story() ? .71*smooth(0,2,t)+.92*smooth(0,.14,t)*(1-smooth(.14,.68,t)):0;
+  star(1+guide+1.24*echo+.37*hover+pulse);ink.restore();
  }
  if(grab?.kind==='hold')gather();
  if(mode==='COMET')flight(t);
@@ -1751,15 +1757,15 @@ function toggleCover(){
 main.addEventListener('click',e=>{if(e.target===main)toggleCover()});
 function updateMode(){
  if(main.dataset.mode!==mode)main.dataset.mode=mode;
- const on=normal()||mode==='ARRIVAL';
+ const on=normal();
  const cue=tracing()&&elapsedScene>1.1&&!drawing;
- const ready=!!pattern&&normal();
- title.disabled=north.disabled=!on;
+ const ready=!!pattern&&canOpenSky();
+ title.disabled=!on;north.disabled=!canOpenSky();
  title.style.opacity=on?'1':'0';
  const copy=cue?'划过夜空，画出你的星座':ready?'轻触树顶，打开银河':'按住，送一颗星上天空';
- if(hint.textContent!==copy)hint.textContent=copy;
+ if((cue||ready||on)&&hint.textContent!==copy)hint.textContent=copy;
  hint.toggleAttribute('data-trace',cue);hint.disabled=!ready||!!grab;
- hint.style.opacity=cue||on&&grab?.kind!=='hold'?'1':'0';
+ hint.style.opacity=cue||(ready||on)&&grab?.kind!=='hold'?'1':'0';
  $('credits').hidden=mode!=='ENDING'||elapsedScene<E.open+E.caption;
  const clean=mode==='ENDING'&&(elapsedScene<E.open+E.caption+8||coverOnly);
  $('options').hidden=mode!=='ENDING'||clean;
@@ -1769,12 +1775,17 @@ function transition(next){
  mode=next;coverOnly=false;elapsedScene=0;release();near=false;updateMode();
 }
 function finale(){
- if(!normal())return;
+ if(!canOpenSky()||drawing||main.inert)return;
+ // Go straight to the finale. Keep the constellation, retire the flight.
+ entryTilt=mode==='COMET'?follow:0;
+ entryGlow=mode==='COMET'?cometGlow():0;
+ comet=null;
  transition('FINALE');
 }
 hint.onclick=north.onclick=finale;north.onpointerenter=()=>near=true;north.onpointerleave=()=>near=false;
 function curtain(next){
  if(mode!=='ENDING'||main.classList.contains('out'))return;
+ entryTilt=entryGlow=0;
  main.className='out';main.inert=true;
  setTimeout(()=>{
   transition(next);draw();main.className='in';main.inert=false;
@@ -1804,7 +1815,13 @@ function finish(ts){
   ripples.push({x,y,at:clock});if(ripples.length>7)ripples.shift();
  }
 }
+let tipPress=null;
 main.onpointerdown=e=>{
+ if(e.target===north&&!e.button&&e.isPrimary&&!grab&&!drawing&&canOpenSky()){
+  // Capture at contact: the star may travel out from under a stationary finger.
+  e.preventDefault();main.setPointerCapture(e.pointerId);
+  tipPress={id:e.pointerId,x:e.clientX,y:e.clientY,ts:e.timeStamp};return;
+ }
  if(e.target!==main||e.button||!e.isPrimary||grab)return;
  if(tracing()&&!drawing){
   e.preventDefault();main.setPointerCapture(e.pointerId);drawing={id:e.pointerId,pts:[]};addStroke(e.clientX,e.clientY);return;
@@ -1813,6 +1830,13 @@ main.onpointerdown=e=>{
  e.preventDefault();main.setPointerCapture(e.pointerId);startGrab(e.pointerId,e.clientX,e.clientY,e.timeStamp);
 };
 function move(e){
+ if(tipPress?.id===e.pointerId){
+  const p=tipPress;
+  if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<=12)return;
+  tipPress=null;
+  if(tracing()){drawing={id:p.id,pts:[]};addStroke(p.x,p.y)}
+  else if(normal())startGrab(p.id,p.x,p.y,p.ts);
+ }
  if(drawing?.id===e.pointerId){addStroke(e.clientX,e.clientY);return}
  if(!grab||grab.id!==e.pointerId)return;
  const g=grab,x=e.clientX,y=e.clientY;
@@ -1829,16 +1853,23 @@ function move(e){
 }
 main.onpointermove=move;
 main.onpointerup=e=>{
+ if(tipPress?.id===e.pointerId){
+  move(e);
+  if(tipPress){tipPress=null;finale();return}
+ }
  if(drawing?.id===e.pointerId){addStroke(e.clientX,e.clientY);releaseStroke();return}
  if(grab?.id!==e.pointerId)return;
  if(grab.x!==e.clientX||grab.y!==e.clientY)move(e);
  if(e.timeStamp-grab.ts>110)spin=0;
  finish(e.timeStamp);
 };
-main.onlostpointercapture=main.onpointercancel=e=>{if(grab?.id===e.pointerId)release();if(drawing?.id===e.pointerId)drawing=null};
+main.onlostpointercapture=main.onpointercancel=e=>{
+ if(tipPress?.id===e.pointerId)tipPress=null;
+ if(grab?.id===e.pointerId)release();
+ if(drawing?.id===e.pointerId)drawing=null;
+};
 main.oncontextmenu=e=>e.preventDefault();
-window.addEventListener('blur',()=>{release();drawing=null});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)drawing=null});
+window.addEventListener('blur',()=>{release();drawing=tipPress=null});
 main.onkeydown=e=>{
  if(inPaper()||e.isComposing||e.target!==main)return;
  if(mode==='ENDING'&&e.key==='Enter'&&!e.repeat){toggleCover();return}
@@ -1864,11 +1895,11 @@ function tick(now){
  const rate=story()?1-.975*smooth(.05,2,elapsedScene):1;
  time+=dt*speed*rate;
  if(mode==='ARRIVAL'&&elapsedScene>=E.arrival){mode='EXPLORE';elapsedScene=0}
- if(tracing()&&!drawing&&elapsedScene>=E.autoTrace)releaseStroke();
- if(mode==='COMET'&&pattern&&echoAge()>=E.chase+E.land){comet=null;transition('EXPLORE')}
+ if(tracing()&&!drawing&&!tipPress&&elapsedScene>=E.autoTrace)releaseStroke();
+ if(mode==='COMET'&&!tipPress&&pattern&&echoAge()>=E.chase+E.land){comet=null;transition('EXPLORE')}
  if(mode==='FINALE'&&elapsedScene>=E.open)mode='ENDING';
  if(grab?.kind==='tap'&&clock-grab.start>=U.hold)grab.kind='hold';
- hover=lerp(hover,normal()&&(near||document.activeElement===north)?1:0,1-Math.exp(-dt*7));
+ hover=lerp(hover,canOpenSky()&&(near||document.activeElement===north)?1:0,1-Math.exp(-dt*7));
  if(!grab){
   const decay=Math.exp(-dt*M.friction),turn=spin*(1-decay)/M.friction*(reduced.matches ? .15:1);
   yaw+=TAU/M.period*speed*rate*dt+turn;pan+=turn;
@@ -1899,7 +1930,7 @@ function restart(){
  if(!document.hidden&&!lost)request=requestAnimationFrame(tick);
 }
 window.addEventListener('resize',()=>{dirty=true});
-document.addEventListener('visibilitychange',()=>{release();restart()});
+document.addEventListener('visibilitychange',()=>{release();drawing=tipPress=null;restart()});
 window.addEventListener('pageshow',restart);
 fire.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;restart()});
 fire.addEventListener('webglcontextrestored',()=>{lost=false;paint=renderer();dirty=true;restart()});
